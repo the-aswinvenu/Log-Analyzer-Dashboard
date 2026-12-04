@@ -1,41 +1,34 @@
-const express = require("express"); // Import Express framework
-const multer = require("multer"); // Import Multer for file uploads
-const upload = multer({ dest: "uploads/" }); // Set destination for uploaded files
-const fs = require("fs"); // Import File System module
-const readline = require("readline"); // Import Readline module for reading files line by line
+const fs = require("fs");
+const path = require("path");
+const express = require("express");
+const config = require("./config");
+const { errorHandler } = require("./middleware/errorHandler");
+const uploadRoutes = require("./routes/upload");
+const internalRoutes = require("./routes/internal");
+const apiRoutes = require("./routes/api");
 
-const app = express(); // Create an Express application
-const PORT = 3000;
-let lineCount = 0; // Initialize line count
+const app = express();
+app.use(express.json({ limit: "1mb" }));
 
-app.get("/", (req, res) => {
-  // Define a route for the root URL
-  res.send("Hello World"); //Confirm server is running
+app.use("/", uploadRoutes);
+app.use("/internal", internalRoutes);
+app.use("/api", apiRoutes);
+
+const frontendDistDir = path.resolve(__dirname, "..", "frontend", "dist");
+if (fs.existsSync(frontendDistDir)) {
+  app.use(express.static(frontendDistDir));
+}
+
+app.get("/", (_req, res) => {
+  res.json({ success: true, data: { service: "log-analyzer-express", status: "ok" } });
 });
 
-app.post("/upload", upload.single("file"), (req, res) => {
-  // Handle file upload
-  // console.log(req.file);
-  if (!req.file) {
-    return res.status(400).send("No file uploaded."); // Error handling for no file
-  }
-//   res.send("File uploaded successfully");
-  const readableStream = fs.createReadStream(req.file.path); // Create a readable stream from the uploaded file
-  const rl = readline.createInterface({
-    // Create a readline interface
-    input: readableStream,
-    crlfDelay: Infinity,
-  });
-  rl.on("line", (line) => {
-    // Read file line by line
-    lineCount++;
-  });
-  rl.on("close", () => {
-    console.log(`Total lines: ${lineCount}`);
-    res.send("File uploaded and processed successfully");
-  });
-});
+app.use(errorHandler);
 
-app.listen(PORT, () => {
-  console.log(`Server listening on port ${PORT}`);
-});
+if (require.main === module) {
+  app.listen(config.port, config.host, () => {
+    console.log(`Express gateway listening on http://${config.host}:${config.port}`);
+  });
+}
+
+module.exports = app;
